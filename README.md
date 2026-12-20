@@ -9,7 +9,6 @@ A local-first portfolio project for Telegram content moderation, built with n8n,
 - PostgreSQL-backed candidate storage, URL deduplication, moderation history, metrics, and error events.
 - FastAPI endpoints for candidate state changes, bounded source fetching, client style context, and style-review predictions.
 - An n8n workflow for Telegram approval, rejection, editing, regeneration, and publishing through the content-store API.
-- An older SQL-based moderation workflow retained as an inactive reference.
 - A Docker Compose stack for local development.
 
 ## Architecture
@@ -30,9 +29,8 @@ The current exports cover content intelligence, moderation and publishing. The s
 | --- | --- |
 | `workflows/01-telegram-content-intelligence-orm.json` | Content intelligence and candidate preparation (28 nodes). |
 | `workflows/02-telegram-moderation-publish-orm.json` | Current moderation and publishing flow using the content-store API. |
-| `workflows/02-telegram-moderation-publish.json` | Older SQL-based flow, retained as an inactive reference. |
 
-Use one moderation workflow at a time with a given Telegram bot token. The ORM workflow polls updates through the Telegram Bot API; the legacy workflow uses an n8n Telegram Trigger.
+Use one moderation workflow at a time with a given Telegram bot token. The ORM workflow polls updates through the Telegram Bot API.
 
 ## Run locally
 
@@ -68,7 +66,6 @@ Local endpoints:
 
 Import both ORM workflow exports into n8n. Review the nodes, create an OpenAI-compatible `Local AI Gateway` credential and assign it to each AI model node, and confirm the Telegram and moderator environment variables before enabling the workflow.
 
-The older SQL workflow expects separate Telegram and PostgreSQL n8n credentials. Do not enable it alongside the ORM workflow for the same bot.
 
 ## Content-store API
 
