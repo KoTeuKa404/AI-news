@@ -93,4 +93,4 @@ Interactive OpenAPI documentation is available at `/docs` while the stack is run
 
 ## License
 
-No license has been selected. Until one is added, the repository is viewable but reuse rights are not granted by an open-source license.
+Licensed under the [MIT License](LICENSE).
