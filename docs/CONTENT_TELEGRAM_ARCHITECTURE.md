@@ -1,52 +1,44 @@
-# Content and Telegram automation
+# Архітектура content-store і Telegram-модерації
 
-## Мета
+## Поточний обсяг
 
-Зменшити ручний пошук і підготовку новин для Telegram приблизно на 80%, залишивши редактору контроль перед публікацією.
+У репозиторії є FastAPI-сервіс `content-store`, PostgreSQL і два n8n exports:
 
-## Межа відповідальності
+1. `02-telegram-moderation-publish-orm.json` — workflow модерації та публікації через REST API.
+2. `02-telegram-moderation-publish.json` — старий приклад із прямими SQL-запитами, неактивний reference.
 
-### n8n
+RSS ingestion і Client Review webhook workflow до поточного snapshot не входять. API має endpoints для завантаження тексту джерела й стилістичного контексту, але n8n-експорти цих сценаріїв тут відсутні.
 
-- читає визначені RSS/API-джерела;
-- викликає ORM API для reserve/dedupe до AI;
-- передає матеріал у `Local-AI-Gateway`;
-- перевіряє relevance/confidence/quality;
-- передає результат у `content-store`, а не виконує SQL напряму;
-- надсилає кандидат на модерацію;
-- після `/approve ID` публікує в канал.
+## Компоненти
 
-### `tg_content_bot`
+- **n8n** отримує Telegram-команди та викликає API для approve, reject, edit, regenerate і publish.
+- **content-store** зберігає кандидатів, результати аналізу, модераційні події, помилки й метрики.
+- **PostgreSQL** зберігає стани та забезпечує унікальність ключа дедуплікації.
+- **Telegram Bot API** приймає команди й публікує схвалені матеріали.
+- **Local AI Gateway** допомагає редагувати або повторно генерувати текст.
 
-Існуючий бот уже має ручну генерацію, контент-план, schedule і publish. Його не потрібно дублювати всередині n8n. Його можна залишити окремим редакторським інструментом або пізніше підключити через внутрішній API.
+```text
+Telegram Bot API ↔ n8n moderation workflow
+                         │
+                         ├── REST API ↔ content-store ↔ PostgreSQL
+                         └── Local AI Gateway
+```
 
-## Статуси кандидата
+## Стани кандидата
 
 ```text
 processing → pending_review → publishing → published
 processing → filtered
 pending_review → rejected
-publishing → pending_review   (recovery після помилки Telegram)
+publishing → pending_review   (відновлення після невдалої публікації)
 ```
 
-Дублікати визначаються за `dedupe_key` до AI. Статуси, quality gate, блокування подвійної публікації та транзакції обробляє SQLAlchemy ORM у сервісі `content-store`.
+Ключ дедуплікації унікальний у базі. Approve атомарно перевіряє стан `pending_review`. Перед публікацією workflow переводить кандидата в `publishing`; після помилки Telegram цей стан можна звільнити для повторної спроби.
 
-## Поточні workflow
+## Робота з Telegram
 
-1. `01-telegram-content-pipeline-orm.json` — ingestion, reserve/dedupe, AI-аналіз, language fallback і відправка на модерацію через ORM API.
-2. `02-telegram-moderation-publish-orm.json` — `/approve ID`, `/reject ID` і публікація через ORM API.
-3. Старі JSON — попередня SQL-версія для історії та порівняння.
+ORM workflow опитує Telegram Bot API за розкладом. Старий workflow використовує Telegram Trigger. Не активуй обидва exports для одного bot token одночасно.
 
-## Важливий Telegram-момент
+## Межі безпеки
 
-Не підключати один і той самий bot token одночасно до long polling у `tg_content_bot` і до Telegram Trigger у n8n. Для MVP використовувати окремого moderation bot або пізніше перейти на єдиний webhook-розподілювач.
-
-## Наступні покращення
-
-- 3–5 джерел із whitelist;
-- HTTP fetch повної статті після RSS;
-- robots.txt/rate-limit/cache;
-- inline-кнопки замість команд;
-- retry/error workflow;
-- RAG із brand voice і правилами каналу;
-- автоматична публікація лише для високого quality score.
+Compose прив'язує порти до loopback. У content-store немає автентифікації, тому не відкривай його напряму в інтернет. Завантаження джерел обмежене схемами HTTP(S), портами, часом і розміром відповіді та блокує локальні й приватні IP-адреси.

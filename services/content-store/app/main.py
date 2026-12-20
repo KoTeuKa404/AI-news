@@ -139,6 +139,12 @@ class MetricEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
+class TelegramUpdateClaim(Base):
+    __tablename__ = "telegram_update_claims"
+    update_id: Mapped[int] = mapped_column(BIGINT, primary_key=True)
+    claimed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
 class ErrorEvent(Base):
     __tablename__ = "pipeline_error_events"
     id: Mapped[int] = mapped_column(BIGINT, primary_key=True, autoincrement=True)
@@ -212,7 +218,7 @@ async def lifespan(_: FastAPI):
     engine.dispose()
 
 
-app = FastAPI(title="3M Content Store", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="AI Content Store", version="2.0.0", lifespan=lifespan)
 
 
 def get_session() -> Generator[Session, None, None]:
@@ -260,12 +266,14 @@ class AnalysisRequest(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
+    revision: int = 0
     id: int
     accepted: bool
     status: str
 
 
 class ModerationResponse(BaseModel):
+    revision: int = 0
     id: int
     client_id: str = "telegram-default"
     status: str
@@ -326,6 +334,13 @@ class ErrorRequest(BaseModel):
     details: dict[str, Any] = Field(default_factory=dict)
 
 
+class TelegramUpdateClaimRequest(BaseModel):
+    update_id: int = Field(ge=0)
+    event_type: str = Field(default="ignored", max_length=32)
+    message: dict[str, Any] | None = None
+    callback_query: dict[str, Any] | None = None
+
+
 class StyleReviewRequest(BaseModel):
     client_id: str = Field(default="telegram-default", min_length=1, max_length=200)
     risk_level: str = Field(default="low", min_length=1, max_length=30)
@@ -335,6 +350,10 @@ class StyleReviewRequest(BaseModel):
     summary: str = Field(default="", max_length=4000)
     ai_model: str = Field(default="local-main", max_length=200)
     raw_review: dict[str, Any] = Field(default_factory=dict)
+
+
+def _revision(session: Session, candidate_id: int) -> int:
+    return int(session.scalar(select(func.count(ModerationEvent.id)).where(ModerationEvent.candidate_id == candidate_id, ModerationEvent.action.in_(("edit", "regenerate")))) or 0)
 
 
 def _candidate_response(candidate: ContentCandidate, *, can_publish: bool = False) -> ModerationResponse:
@@ -428,16 +447,20 @@ def complete_analysis(candidate_id: int, payload: AnalysisRequest, session: Sess
     candidate = session.get(ContentCandidate, candidate_id, with_for_update=True)
     if not candidate:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate not found")
-    if candidate.status != "processing":
-        if not payload.regenerate or candidate.status != "pending_review":
-            return AnalysisResponse(id=candidate.id, accepted=candidate.status == "pending_review", status=candidate.status)
-        candidate.status = "processing"
-        candidate.processing_started_at = now_utc()
-        candidate.updated_at = candidate.processing_started_at
-        _moderation_event(session, candidate, "regenerate")
+    # Regeneration is speculative: never replace an already reviewed candidate
+    # until the newly generated text has passed the same deterministic checks.
+    regeneration = payload.regenerate and candidate.status == "pending_review"
+    if candidate.status != "processing" and not regeneration:
+        return AnalysisResponse(id=candidate.id, accepted=candidate.status == "pending_review", status=candidate.status)
     title = payload.draft_title.strip()
     body = payload.draft_text.strip()
     accepted = payload.relevant and payload.language_ok and payload.confidence >= settings.min_confidence and payload.quality_score >= settings.min_quality_score and bool(title) and bool(body) and bool(payload.reason.strip()) and _is_http_url(candidate.source_url) and len(title) <= 500 and len(body) <= 12000
+    if regeneration:
+        if not accepted:
+            _metric(session, "regeneration_rejected", candidate.id, reason="Regenerated draft did not pass the quality/language gate")
+            session.commit()
+            return AnalysisResponse(id=candidate.id, accepted=False, status=candidate.status)
+        _moderation_event(session, candidate, "regenerate")
     candidate.relevant = payload.relevant
     candidate.confidence = payload.confidence
     candidate.quality_score = payload.quality_score
@@ -458,7 +481,7 @@ def complete_analysis(candidate_id: int, payload: AnalysisRequest, session: Sess
     _metric(session, "ai_completed", candidate.id, accepted=accepted)
     _metric(session, "pending_review" if accepted else "filtered", candidate.id)
     session.commit()
-    return AnalysisResponse(id=candidate.id, accepted=accepted, status=candidate.status)
+    return AnalysisResponse(id=candidate.id, accepted=accepted, status=candidate.status, revision=_revision(session, candidate.id))
 
 
 @app.post("/v1/candidates/{candidate_id}/fail", response_model=AnalysisResponse)
@@ -642,6 +665,19 @@ def edit_candidate(candidate_id: int, payload: EditRequest, session: Session = D
     return _candidate_response(candidate)
 
 
+@app.post("/v1/telegram/updates/claim")
+def claim_telegram_update(payload: TelegramUpdateClaimRequest, session: Session = Depends(get_session)) -> dict[str, Any]:
+    # Atomic unique insert prevents concurrent polling runs from replaying callbacks.
+    result = session.execute(
+        pg_insert(TelegramUpdateClaim)
+        .values(update_id=payload.update_id, claimed_at=now_utc())
+        .on_conflict_do_nothing(index_elements=[TelegramUpdateClaim.update_id])
+        .returning(TelegramUpdateClaim.update_id)
+    ).scalar_one_or_none()
+    session.commit()
+    return {**payload.model_dump(), "claimed": result is not None}
+
+
 @app.post("/v1/errors")
 def log_error(payload: ErrorRequest, session: Session = Depends(get_session)) -> dict[str, Any]:
     event = ErrorEvent(**payload.model_dump())
@@ -728,7 +764,7 @@ def _is_http_url(value: str) -> bool:
 def _fetch_public_article(source_url: str) -> str:
     _validate_public_url(source_url)
     opener = build_opener(_SafeRedirectHandler())
-    request = Request(source_url, headers={"User-Agent": "3M-Agency-ContentBot/1.0", "Accept": "text/html,application/xhtml+xml"})
+    request = Request(source_url, headers={"User-Agent": "AI-Content-Automation/1.0", "Accept": "text/html,application/xhtml+xml"})
     with opener.open(request, timeout=settings.fetch_timeout_seconds) as response:
         content_type = (response.headers.get("Content-Type") or "").lower()
         if content_type and not any(kind in content_type for kind in ("text/html", "application/xhtml", "text/plain")):

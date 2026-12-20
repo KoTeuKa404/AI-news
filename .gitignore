@@ -54,3 +54,9 @@ dist/
 build/
 *.bak
 *.orig
+
+# Local-only personal documents
+/private/
+
+# Local workflow maintenance
+/fix_regeneration_system_prompt.py

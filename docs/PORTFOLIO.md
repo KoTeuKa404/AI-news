@@ -1,27 +1,27 @@
-# Проєкт для портфоліо
+# Portfolio case study
 
-## 1. AI Content Intelligence та Telegram pipeline
+## AI-assisted Telegram content moderation
 
-**Задача:** зменшити ручний пошук, перевірку та підготовку технологічних новин для Telegram.
+A local-first prototype that combines n8n, FastAPI, PostgreSQL, and Telegram. It focuses on editorial approval and safe recovery around publishing.
 
-**Рішення:** побудований n8n pipeline, який читає RSS, нормалізує items, резервує нові URL через ORM, завантажує повний текст статті, передає матеріал у AI, застосовує quality gate і відправляє кандидата на Telegram-модерацію.
+### Implemented in this repository
 
-**Технології:** n8n, Python/FastAPI, PostgreSQL, SQLAlchemy, REST API, webhooks, Telegram Bot API, Local AI Gateway.
+- FastAPI content store backed by PostgreSQL.
+- Candidate reservation and deduplication.
+- Bounded fetching of public article text.
+- Analysis, quality-gate, moderation, error, and metric records.
+- Atomic approval and publication-state handling to reduce duplicate posts.
+- Telegram moderation workflow for approval, rejection, edits, regeneration, and publishing.
+- API endpoints for client style context and review predictions.
 
-**Практичний результат:** редактор отримує вже підготовлений і структурований матеріал, але зберігає контроль над approve/reject; у системі є дедуплікація, контроль статусів, structured output, retry/recovery та захист від подвійної публікації.
+### Included n8n exports
 
-## 2. Client Review Agent
+The repository contains an ORM-backed moderation/publishing workflow and an older SQL-based reference workflow. The RSS ingestion workflow and Client Review webhook workflow are not part of this snapshot.
 
-**Задача:** прогнозувати можливі правки конкретного клієнта ще до відправлення матеріалу.
+### Technology
 
-**Рішення:** окремий агент приймає `client_id`, title і text, завантажує історію попередніх правок та відхилень, передає контекст у LLM і повертає risk level, confidence, likely edits та risk flags у строгому JSON.
+n8n · Python · FastAPI · SQLAlchemy · PostgreSQL · REST API · Telegram Bot API · Docker Compose · OpenAI-compatible AI Gateway
 
-**Технології:** n8n, Python/FastAPI, PostgreSQL, REST, webhook, локальний AI gateway.
+### Demo scope
 
-**Практичний результат:** можна поступово накопичувати client-specific style context і переводити повторювані редакторські зауваження в автоматичну pre-flight перевірку.
-
-## 3. Наступний модуль — Ads KPI Monitor
-
-Наступний логічний етап цього ж підходу — підключення Meta Ads API та Google Ads API, збереження щоденних KPI snapshot, виявлення аномалій у CPL/CPA/CTR/бюджетах і надсилання AI-пояснень у Telegram.
-
-Цей модуль позначений у roadmap як наступна фаза, а не як уже завершена production-функція.
+This portfolio MVP shows workflow orchestration paired with an API and transactional state management. The content-store API has no authentication, and Compose binds ports to localhost. It is not configured for public production deployment.

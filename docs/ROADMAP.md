@@ -1,45 +1,31 @@
-# Roadmap під 3M Agency
+# Roadmap
 
-## Phase 1 — Content Intelligence MVP
+## Current state
 
-- [x] RSS джерело
-- [x] Нормалізація item
-- [x] AI relevance/noise filtering
-- [x] Адаптація тексту під Telegram
-- [x] Quality/confidence threshold
-- [x] PostgreSQL deduplication
-- [x] Telegram moderation delivery
-- [x] Approve/reject commands
-- [x] Автопублікація після approve
-- [ ] Додаткові джерела та whitelist/blacklist
+- [x] FastAPI content-store with PostgreSQL persistence
+- [x] Candidate reservation, deduplication, moderation, and publication-state endpoints
+- [x] ORM-backed Telegram moderation/publishing export
+- [x] Legacy SQL moderation export retained for comparison
+- [x] Local Docker Compose setup
 
-## Phase 2 — Ads KPI Monitor
+## Next steps for a complete public demo
 
-- [ ] Meta Ads API credential
-- [ ] Google Ads API credential
-- [ ] Daily KPI snapshot
-- [ ] CPL/CPA/CTR/budget anomaly rules
-- [ ] AI explanation and recommendation
-- [ ] Telegram alert and daily digest
-- [ ] Persistent KPI history
+- [ ] Add the RSS ingestion workflow export or remove future references to it
+- [ ] Add the Client Review webhook workflow export, or present the related API only
+- [ ] Add automated coverage for candidate transitions and publishing recovery
+- [ ] Add redacted screenshots or a short demo recording
+- [ ] Choose and add a license if reuse is intended
 
-## Phase 3 — Client Review Agent
+## Hardening before any hosted deployment
 
-- [x] Load previous edits and moderation history from content-store
-- [x] Extract client style context per stable client id
-- [x] Predict likely corrections before Telegram moderation
-- [x] Return risk level, confidence, checklist and risk flags
-- [x] Store style-review predictions for later evaluation
-- [x] Webhook for an external draft and client id
-- [ ] Store feedback from a real client review
-- [ ] Build a durable client profile/RAG layer
+- [ ] Add API authentication and request authorization
+- [ ] Pin container image versions and document upgrades
+- [ ] Move runtime schema changes into explicit migrations
+- [ ] Add structured logs, retry policy, and alerting
+- [ ] Define retention rules for source text and moderation history
 
-## Phase 4 — Production hardening
+## Possible later modules
 
-- [ ] Separate error workflow
-- [ ] Retries with backoff
-- [ ] Idempotency keys for every external action
-- [ ] Structured execution log
-- [ ] Prompt/model versioning
-- [ ] PII and secrets policy
-- [ ] Healthcheck and incident notifications
+- [ ] Daily advertising KPI snapshots
+- [ ] CPL, CPA, CTR, and budget anomaly alerts
+- [ ] AI-generated explanations for metric changes
