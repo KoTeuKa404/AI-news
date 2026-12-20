@@ -86,10 +86,6 @@ Interactive OpenAPI documentation is available at `/docs` while the stack is run
 └── .env.example
 ```
 
-## Documentation
-
-- [Architecture and current scope](docs/CONTENT_TELEGRAM_ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md)
 
 ## License
 
