@@ -2,6 +2,8 @@
 
 AI-powered news collection, analysis, moderation, and Telegram publishing built with n8n, FastAPI, and PostgreSQL.
 
+[![Interactive Workflow Demo - 2D / 3D](https://img.shields.io/badge/Interactive_Workflow_Demo-2D%20%2F%203D-FF6D5A?style=for-the-badge)](https://koteuka404.github.io/AI-news/)
+
 ## Features
 
 - PostgreSQL-backed candidate storage, URL deduplication, moderation history, metrics, and error events.
