@@ -1,0 +1,21 @@
+{
+  "name": "ai-news-workflow-visualizer",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build:data": "node scripts/build-data.mjs",
+    "predev": "npm run build:data",
+    "dev": "vite --host 127.0.0.1",
+    "build": "npm run build:data && tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "three": "^0.181.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.181.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0"
+  }
+}
